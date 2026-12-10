@@ -4,6 +4,28 @@ Simulación de una flota de taxis autónomos con **sockets**, **Kafka**, **API R
 **Front web con mapa 3D**. Toda la interfaz es web: cada módulo expone una pequeña API de control y el Front
 las agrupa en una sola aplicación.
 
+<p align="center">
+  <img src="docs/img/dashboard.png" width="900" alt="Dashboard: ciudad 3D de 20×20 con los taxis y clientes en tiempo real">
+  <br><sub><b>Dashboard</b> · la ciudad en 3D con los taxis circulando, el clima del CTC y la salud de cada módulo</sub>
+</p>
+
+## 📸 Capturas
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/img/dashboard-tablas.png"><br><sub><b>Estado de la flota</b> · KPIs, tablas de taxis y clientes y actividad en vivo</sub></td>
+    <td align="center" width="50%"><img src="docs/img/taxis.png"><br><sub><b>Taxis</b> · cámara de persecución, Digital Engine (EC_DE) y sensores (EC_S)</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/clientes.png"><br><sub><b>Clientes</b> · app de cada EC_Customer: progreso, minimapa e historial</sub></td>
+    <td align="center"><img src="docs/img/central.png"><br><sub><b>Central</b> · salud de los módulos y órdenes a la flota</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/ctc.png"><br><sub><b>Tráfico · CTC</b> · clima real de la ciudad y simulación de temperatura</sub></td>
+    <td align="center"><img src="docs/img/auditoria.png"><br><sub><b>Auditoría</b> · todos los eventos con fecha, módulo, IP y detalle</sub></td>
+  </tr>
+</table>
+
 ## Arranque rápido (todo en Docker)
 
 ```bash
