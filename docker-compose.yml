@@ -1,0 +1,156 @@
+name: easycab
+
+x-py: &py
+  build: ./python
+  image: easycab-python:latest
+  restart: unless-stopped
+  env_file: .env
+  volumes:
+    - certs:/certs:ro
+    - ./config:/config:ro
+
+x-taxi: &taxi
+  <<: *py
+  depends_on:
+    central: { condition: service_healthy }
+    registry: { condition: service_started }
+
+x-sensor: &sensor
+  <<: *py
+
+x-customer: &customer
+  <<: *py
+  environment: { EC_START_DELAY: "10", EC_LOOP: "${EC_LOOP:-1}" }
+  depends_on:
+    central: { condition: service_healthy }
+
+services:
+  certs:
+    build: ./python
+    image: easycab-python:latest
+    command: ["python", "gen_certs.py", "/certs"]
+    env_file: .env
+    volumes: [certs:/certs]
+    restart: "no"
+
+  kafka:
+    image: apache/kafka:3.8.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+    ports: ["29092:29092"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  registry:
+    <<: *py
+    command: ["python", "EC_Registry.py", "--port", "8443", "--db", "/data/easycab.db"]
+    volumes: [certs:/certs:ro, data:/data]
+    depends_on:
+      certs: { condition: service_completed_successfully }
+    ports: ["8443:8443"]
+
+  ctc:
+    <<: *py
+    command: ["python", "EC_CTC.py", "--port", "8100"]
+    ports: ["8100:8100"]
+
+  central:
+    <<: *py
+    command: ["python", "EC_Central.py", "9000", "kafka:9092", "--db", "/data/easycab.db",
+              "--ctc", "http://ctc:8100", "--registry", "https://registry:8443", "--api-port", "8000"]
+    volumes: [certs:/certs:ro, data:/data, ./config:/config:ro]
+    depends_on:
+      certs: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      registry: { condition: service_started }
+      ctc: { condition: service_started }
+    ports: ["${CENTRAL_PORT:-9000}:9000", "${CENTRAL_API_PORT:-8001}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # ----------------------------------------------------------------- taxis
+  taxi-1:
+    <<: *taxi
+    command: ["python", "EC_DE.py", "central:9000", "kafka:9092", "0.0.0.0:7000", "1"]
+    environment: { EC_AUTO: "1" }
+    volumes: [certs:/certs:ro, creds-1:/creds]
+  sensor-1:
+    <<: *sensor
+    command: ["python", "EC_S.py", "taxi-1:7000", "--id", "1"]
+    stdin_open: true
+    tty: true
+
+  taxi-2:
+    <<: *taxi
+    command: ["python", "EC_DE.py", "central:9000", "kafka:9092", "0.0.0.0:7000", "2"]
+    environment: { EC_AUTO: "1" }
+    volumes: [certs:/certs:ro, creds-2:/creds]
+  sensor-2:
+    <<: *sensor
+    command: ["python", "EC_S.py", "taxi-2:7000", "--id", "2"]
+    stdin_open: true
+    tty: true
+
+  taxi-3:
+    <<: *taxi
+    command: ["python", "EC_DE.py", "central:9000", "kafka:9092", "0.0.0.0:7000", "3"]
+    environment: { EC_AUTO: "1" }
+    volumes: [certs:/certs:ro, creds-3:/creds]
+  sensor-3:
+    <<: *sensor
+    command: ["python", "EC_S.py", "taxi-3:7000", "--id", "3"]
+    stdin_open: true
+    tty: true
+
+  # -------------------------------------------------------------- clientes
+  customer-a:
+    <<: *customer
+    command: ["python", "EC_Customer.py", "kafka:9092", "a", "--pos", "2,2"]
+  customer-b:
+    <<: *customer
+    command: ["python", "EC_Customer.py", "kafka:9092", "b", "--pos", "3,18"]
+  customer-c:
+    <<: *customer
+    command: ["python", "EC_Customer.py", "kafka:9092", "c", "--pos", "9,14"]
+  customer-d:
+    <<: *customer
+    command: ["python", "EC_Customer.py", "kafka:9092", "d", "--pos", "16,4"]
+
+  # ----------------------------------------------------------------- front
+  front:
+    build: ./front
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      API_CENTRAL_URL: http://central:8000
+      CTC_URL: http://ctc:8100
+      TAXIS: "1,2,3"
+      CUSTOMERS: "a,b,c,d"
+    depends_on: [central]
+    ports: ["${FRONT_PORT:-8080}:8080"]
+
+volumes:
+  certs:
+  data:
+  creds-1:
+  creds-2:
+  creds-3:

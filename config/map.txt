@@ -1,0 +1,9 @@
+# <ID_LOCALIZACION> <X> <Y>   (X = columna, Y = fila, 1..20)
+A 3 5
+B 17 18
+C 16 8
+D 16 17
+E 10 19
+F 5 11
+G 11 2
+H 7 15

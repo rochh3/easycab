@@ -1,0 +1,9 @@
+{
+  "name": "easycab-front",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Front de EasyCab: dashboard 3D y consolas web de todos los módulos",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "three": "0.160.0" }
+}
